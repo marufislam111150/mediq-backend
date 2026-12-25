@@ -8,6 +8,8 @@ import { AppError } from './utils/AppError';
 import { errorHandler } from './middleware/errorHandler';
 
 export const app = express();
+app.set('trust proxy', 1);
+app.use((req, res, next) => { res.on('finish', () => console.log(`${req.method} ${req.originalUrl} -> ${res.statusCode}`)); next(); });
 
 app.use(helmet());
 app.use(cors({ origin: env.CORS_ORIGIN }));
