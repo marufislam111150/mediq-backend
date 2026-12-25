@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model appointments {
+  id               Int         @id @default(autoincrement())
+  patient_id       Int
+  doctor_id        Int
+  appointment_date DateTime    @db.Date
+  appointment_time DateTime    @db.Time(6)
+  reason           String?
+  status           String?     @default("booked") @db.VarChar(20)
+  created_at       DateTime?   @default(now()) @db.Timestamptz(6)
+  facility_id      Int?
+  doctors          doctors     @relation(fields: [doctor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  facilities       facilities? @relation(fields: [facility_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users            users       @relation(fields: [patient_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tokens           tokens?
+
+  @@index([doctor_id, appointment_date], map: "idx_appointments_doctor_date")
+}
+
+model delay_logs {
+  id            Int       @id @default(autoincrement())
+  doctor_id     Int
+  delay_minutes Int
+  reason        String?   @db.VarChar(255)
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+  doctors       doctors   @relation(fields: [doctor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model departments {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique @db.VarChar(100)
+  description String?
+  created_at  DateTime?   @default(now()) @db.Timestamptz(6)
+  facility_id Int?
+  facilities  facilities? @relation(fields: [facility_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  doctors     doctors[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctor_schedules {
+  id           Int      @id @default(autoincrement())
+  doctor_id    Int
+  day_of_week  Int
+  start_time   DateTime @db.Time(6)
+  end_time     DateTime @db.Time(6)
+  max_patients Int?     @default(30)
+  doctors      doctors  @relation(fields: [doctor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctors {
+  id                       Int                @id @default(autoincrement())
+  user_id                  Int                @unique
+  department_id            Int
+  specialization           String?            @db.VarChar(100)
+  room_no                  String?            @db.VarChar(20)
+  avg_consultation_minutes Int?               @default(10)
+  fee                      Int?
+  status                   String?            @default("absent") @db.VarChar(20)
+  facility_id              Int?
+  appointments             appointments[]
+  delay_logs               delay_logs[]
+  doctor_schedules         doctor_schedules[]
+  departments              departments        @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  facilities               facilities?        @relation(fields: [facility_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                    users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tokens                   tokens[]
+}
+
+model notifications {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  title      String    @db.VarChar(150)
+  message    String
+  is_read    Boolean?  @default(false)
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tokens {
+  id                     Int           @id @default(autoincrement())
+  appointment_id         Int?          @unique
+  patient_id             Int?
+  doctor_id              Int
+  token_date             DateTime      @default(dbgenerated("CURRENT_DATE")) @db.Date
+  token_number           Int
+  qr_code                String?       @unique @db.VarChar(255)
+  priority               String?       @default("normal") @db.VarChar(20)
+  status                 String?       @default("waiting") @db.VarChar(20)
+  estimated_wait_minutes Int?
+  check_in_time          DateTime?     @default(now()) @db.Timestamptz(6)
+  call_time              DateTime?     @db.Timestamptz(6)
+  finish_time            DateTime?     @db.Timestamptz(6)
+  facility_id            Int?
+  patient_name           String?       @db.VarChar(100)
+  patient_phone          String?       @db.VarChar(20)
+  audit_logs             audit_logs[]
+  appointments           appointments? @relation(fields: [appointment_id], references: [id], onUpdate: NoAction)
+  doctors                doctors       @relation(fields: [doctor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  facilities             facilities?   @relation(fields: [facility_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                  users?        @relation(fields: [patient_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([doctor_id, token_date, token_number])
+  @@index([doctor_id, token_date, status], map: "idx_tokens_queue")
+  @@index([facility_id], map: "idx_tokens_facility")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  id            Int             @id @default(autoincrement())
+  full_name     String          @db.VarChar(100)
+  email         String          @unique @db.VarChar(150)
+  phone         String?         @db.VarChar(20)
+  password_hash String          @db.VarChar(255)
+  role          String          @db.VarChar(20)
+  fcm_token     String?
+  is_active     Boolean?        @default(true)
+  created_at    DateTime?       @default(now()) @db.Timestamptz(6)
+  facility_id   Int?
+  appointments  appointments[]
+  audit_logs    audit_logs[]
+  doctors       doctors?
+  notifications notifications[]
+  tokens        tokens[]
+  facilities    facilities?     @relation(fields: [facility_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([facility_id], map: "idx_users_facility")
+}
+
+model audit_logs {
+  id          Int         @id @default(autoincrement())
+  facility_id Int?
+  actor_id    Int?
+  action      String      @db.VarChar(50)
+  token_id    Int?
+  old_status  String?     @db.VarChar(20)
+  new_status  String?     @db.VarChar(20)
+  created_at  DateTime?   @default(now()) @db.Timestamptz(6)
+  users       users?      @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  facilities  facilities? @relation(fields: [facility_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tokens      tokens?     @relation(fields: [token_id], references: [id], onUpdate: NoAction)
+
+  @@index([token_id], map: "idx_audit_token")
+}
+
+model facilities {
+  id           Int            @id @default(autoincrement())
+  name         String         @db.VarChar(150)
+  address      String?
+  created_at   DateTime?      @default(now()) @db.Timestamptz(6)
+  appointments appointments[]
+  audit_logs   audit_logs[]
+  departments  departments[]
+  doctors      doctors[]
+  tokens       tokens[]
+  users        users[]
+}
